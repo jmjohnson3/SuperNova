@@ -143,6 +143,27 @@ def test_slow_completed_price_build_is_served_instead_of_rebuilt():
     finally: panels.close()
 
 
+def test_recent_price_read_uses_time_index_and_keeps_all_sides(setup):
+    from sqlalchemy import event
+    from sports_sniper.dashboard.queries import read_prices
+    with setup.engine.begin() as conn:
+        conn.exec_driver_sql('CREATE INDEX IF NOT EXISTS sniper_dashboard_price_time ON sniper_prices(observed_at)')
+    statements = []
+    def capture(conn, cursor, statement, parameters, context, many):
+        statements.append((statement, parameters))
+    event.listen(setup.engine, 'before_cursor_execute', capture)
+    try:
+        rows = read_prices(setup.engine, setup.now-timedelta(minutes=10), setup.now)
+    finally: event.remove(setup.engine, 'before_cursor_execute', capture)
+    sql, params = next((s,p) for s,p in statements if 'recent_prices' in s)
+    with setup.engine.connect() as conn:
+        plan = conn.exec_driver_sql('EXPLAIN QUERY PLAN '+sql, params).fetchall()
+    assert any('USING INDEX sniper_dashboard_price_time' in str(row) for row in plan)
+    assert not rows.empty and {'over','under'}.issubset(set(rows.side))
+    assert rows.id.is_monotonic_increasing
+    assert read_prices(setup.engine, setup.now+timedelta(days=1), setup.now).empty
+
+
 @pytest.mark.parametrize('host,hostaddr', [('localhost', '127.0.0.1'), ('db.example', None),
     ('127.0.0.1', None)])
 def test_fast_reader_preserves_connection_identity(host, hostaddr, monkeypatch):

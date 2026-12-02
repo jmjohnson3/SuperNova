@@ -56,14 +56,18 @@ def read_prices(engine, since, upcoming_after=None, sport=None, latest_groups=()
         query = query.where(table.c.commence_time > upcoming_after)
     if sport is not None:
         query = query.where(table.c.sport == sport)
+    # ORDER BY the primary key can make SQLite scan the entire price archive,
+    # ignoring the observation-time index. Materialize the bounded slice first.
+    recent = query.cte('recent_prices').prefix_with('MATERIALIZED')
+    query = select(*recent.c)
     if latest_groups:
         # Keep every side and alternate at the newest group observation, not just one row.
-        query = query.add_columns(func.max(table.c.observed_at).over(
-            partition_by=[table.c[c] for c in latest_groups]).label('_latest')).subquery()
+        query = query.add_columns(func.max(recent.c.observed_at).over(
+            partition_by=[recent.c[c] for c in latest_groups]).label('_latest')).subquery()
         query = select(*[query.c[c.name] for c in table.c]).where(query.c.observed_at == query.c._latest)
         query = query.order_by(query.selected_columns.id)
     else:
-        query = query.order_by(table.c.id)
+        query = query.order_by(recent.c.id)
     with engine.connect() as conn:
         frame = pd.read_sql(query, conn)
     return db.utc(frame, ['commence_time', 'observed_at', 'last_update'])
