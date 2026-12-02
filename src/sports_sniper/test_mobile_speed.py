@@ -131,6 +131,18 @@ def test_new_saved_scan_invalidates_parlay_before_ttl(setup, monkeypatch):
     finally: panels.close()
 
 
+def test_slow_completed_price_build_is_served_instead_of_rebuilt():
+    panels = Panels(None, None)
+    submitted = time.monotonic()-90
+    future = Future(); future.set_result(dict(id='parlay', generated_at=datetime.now(timezone.utc).isoformat()))
+    panels.entries['parlay'] = (future, submitted)
+    panels.completed_at['parlay'] = (submitted, time.monotonic())
+    try:
+        assert panels.get('parlay')['status'] == 'ready'
+        assert panels.entries['parlay'][0] is future
+    finally: panels.close()
+
+
 @pytest.mark.parametrize('host,hostaddr', [('localhost', '127.0.0.1'), ('db.example', None),
     ('127.0.0.1', None)])
 def test_fast_reader_preserves_connection_identity(host, hostaddr, monkeypatch):

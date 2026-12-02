@@ -132,6 +132,7 @@ class Panels:
         self.last_good = {}
         self.enrichments = {}
         self.scan_revision = None
+        self.completed_at = {}
         self.stop = threading.Event()
         self.warmer = None
         self.last_requested = time.monotonic()
@@ -157,8 +158,13 @@ class Panels:
 
     def timed_build(self, key, queued):
         started = time.monotonic()
-        value = self.build(key)
-        value['timings'] = dict(queue_ms=round((started-queued)*1000, 1),
+        try:
+            value = self.build(key)
+        finally:
+            # TTL starts at completion: a slow cold build must be delivered once,
+            # rather than discarded and endlessly rebuilt on the next poll.
+            with self.lock: self.completed_at[key] = (queued, time.monotonic())
+        value['timings'] = dict(value.get('timings', {}), queue_ms=round((started-queued)*1000, 1),
                                 build_ms=round((time.monotonic()-started)*1000, 1))
         log.info('Mobile panel %s queue_ms=%s build_ms=%s', key,
                  value['timings']['queue_ms'], value['timings']['build_ms'])
@@ -178,7 +184,9 @@ class Panels:
             if entry and entry[0].done() and not entry[0].cancelled() and entry[0].exception() is None:
                 self.last_good[key] = entry[0].result()
             new_scan = key == 'parlay' and revision != self.scan_revision
-            if not entry or (entry[0].done() and (new_scan or now-entry[1] > ttl or refresh and now-entry[1] > 5)):
+            completed = self.completed_at.get(key)
+            cached_at = completed[1] if entry and completed and completed[0] == entry[1] else entry[1] if entry else now
+            if not entry or (entry[0].done() and (new_scan or now-cached_at > ttl or refresh and now-cached_at > 5)):
                 pool = (self.forecast_pool if key == 'predictions' else self.price_pool
                         if key in ('board', 'longshots', 'parlay') else self.pool)
                 entry = (pool.submit(self.timed_build, key, now), now)
