@@ -10,12 +10,13 @@ Sign convention everywhere: margin is home minus away, spread is the home team's
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from contextlib import contextmanager
 
 import pandas as pd
 
 from sports_sniper.normalize import player_key
 from sports_sniper.providers import saved_quotes
-from sports_sniper.providers.models import EASTERN, NBA_STAT, _connect, _utc
+from sports_sniper.providers.models import EASTERN, NBA_STAT, _utc
 
 BOOK_ORDER = ("fanduel", "draftkings", "espnbet", "pinnacle")       # whose line to show first
 STARTED_HOURS = 4            # keep a game on the page this long after it starts
@@ -27,6 +28,48 @@ NFL_MARKET = {"receiving_yards": "player_reception_yds", "receptions": "player_r
               "passing_yards": "player_pass_yds", "passing_tds": "player_pass_tds"}
 NBA_STAT_LABEL = {"pts": "Points", "reb": "Rebounds", "ast": "Assists", "fg3m": "Threes"}
 NBA_MARKET = {stat: market for market, stat in NBA_STAT.items()}
+
+
+def _connect(dsn):
+    import psycopg2
+    return psycopg2.connect(dsn, connect_timeout=5, options='-c timezone=UTC -c statement_timeout=15000')
+
+
+@contextmanager
+def shared_reader(dsn, connect=None):
+    """One read-only connection for a forecast panel, never shared between sessions/threads."""
+    connection = None
+    try:
+        resolved = dsn or saved_quotes.default_dsn()
+        if resolved:
+            connection = (connect or _connect)(resolved)
+            connection.set_session(readonly=True)
+    except Exception:
+        if connection is not None:
+            connection.close()
+        connection = None
+
+    class Borrowed:
+        def cursor(self):
+            return connection.cursor()
+
+        def set_session(self, readonly=True):
+            if not readonly:
+                raise ValueError('Dashboard readers must remain read-only')
+
+        def close(self):
+            pass  # The owner closes the connection after all reads, including failures.
+
+    def borrow(_dsn):
+        if connection is None:
+            raise ConnectionError('Forecast database unavailable')
+        return Borrowed()
+
+    try:
+        yield borrow
+    finally:
+        if connection is not None:
+            connection.close()
 
 
 def _frame(dsn, table: str, sql: str, params: tuple, connect=None) -> pd.DataFrame:
@@ -166,7 +209,8 @@ def with_gaps(games: pd.DataFrame) -> pd.DataFrame:
 
 
 def games(dsn, now: datetime, connect=None, names: dict | None = None) -> pd.DataFrame:
-    parts = [ncaaf_games(dsn, now, connect), nba_games(dsn, now, connect, names), nfl_games(dsn, now, connect)]
+    with shared_reader(dsn, connect) as read:
+        parts = [ncaaf_games(dsn, now, read), nba_games(dsn, now, read, names), nfl_games(dsn, now, read)]
     parts = [p for p in parts if len(p)]
     found = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=GAME_COLUMNS)
     return with_gaps(found).sort_values(["start", "home"], ignore_index=True)
@@ -254,7 +298,8 @@ def nfl_props(dsn, now: datetime, connect=None) -> pd.DataFrame:
 
 
 def props(dsn, now: datetime, prices: pd.DataFrame | None = None, connect=None) -> pd.DataFrame:
-    parts = [nba_props(dsn, now, prices, connect), nfl_props(dsn, now, connect)]
+    with shared_reader(dsn, connect) as read:
+        parts = [nba_props(dsn, now, prices, read), nfl_props(dsn, now, read)]
     parts = [p for p in parts if len(p)]
     found = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=PROP_COLUMNS)
     for column in ("projection", "raw", "low", "high", "line", "model_over", "market_over"):

@@ -18,6 +18,7 @@ from sports_sniper import db, odds_math
 from sports_sniper.config import Settings
 from sports_sniper.markets import book_label, market_label
 from sports_sniper.opportunities import describe
+from sports_sniper.delivery_lock import delivery_lock
 
 
 def line(bet, now: datetime, link_state: str) -> str:
@@ -53,6 +54,15 @@ def address(settings: Settings, sport: str) -> str | None:
 
 
 def send(engine: Engine, settings: Settings, *, now: datetime | None = None, post=None) -> dict:
+    if not any(address(settings, sport) for sport in ('nba', 'nfl', 'mlb', 'ncaaf')):
+        return dict(status='off', sent=0)
+    with delivery_lock(engine) as acquired:
+        if not acquired:
+            return dict(status='busy', sent=0)
+        return _send(engine, settings, now=now, post=post)
+
+
+def _send(engine: Engine, settings: Settings, *, now: datetime | None = None, post=None) -> dict:
     """Post one message per channel for the new paper bets. Returns counts; never raises for a delivery problem.
     A bet whose message did not go out stays unalerted and is tried again on the next pass while it is fresh."""
     if not any(address(settings, sport) for sport in ("nba", "nfl", "mlb")):

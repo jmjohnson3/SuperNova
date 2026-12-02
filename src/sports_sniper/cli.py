@@ -156,6 +156,28 @@ def watch(lookback_hours: float = typer.Option(3.0, help="How far back to look f
         if result is not None:
             say(f"scan {result.scan_id}: {result.events} games, {result.quotes} prices, {len(result.current)} flagged, "
                 f"{result.paper_bets} new paper bets")
+        # Delivery must not wait for report generation or settlement. The standalone
+        # notifier also retries while a quote is fresh, including when this pass stalls.
+        from sports_sniper import alerts
+        try:
+            sent = alerts.send(engine, settings)
+            if sent['status'] not in ('off', 'nothing new'):
+                say(f"alerts: {sent['status']}, {sent['sent']} bets")
+        except Exception as error:
+            say(f"alerts unavailable: {type(error).__name__}")
+        # A separate frozen trial captures immediately, before slow settlement or
+        # evaluation. It never changes the scanner's picks or sends messages.
+        try:
+            from shortlist_runtime import call as frozen_call
+            shortlist = frozen_call('cycle')
+            say(f"frozen shortlist: {shortlist}")
+        except Exception as error:
+            say(f"frozen shortlist paused: {type(error).__name__}: {error}")
+        try:
+            from verified_profit_review import run as review_profit
+            say(f"verified-price economics: {review_profit()['status']}")
+        except Exception as error:
+            say(f"verified-price economics unavailable: {type(error).__name__}: {error}")
         counts = settle_bets(engine, settings)
     except Exception as error:                      # one line in the log; the next pass starts clean
         say(f"failed ({type(error).__name__})")
@@ -163,10 +185,7 @@ def watch(lookback_hours: float = typer.Option(3.0, help="How far back to look f
     graded = {k: counts[k] for k in ("won", "lost", "push", "void") if counts.get(k)}
     say(f"settled {graded or 'nothing'}; closing values added {counts.get('closing_values', 0)}"
         + ("; results database unavailable" if counts.get("results_unavailable") else ""))
-    from sports_sniper import alerts, research
-    sent = alerts.send(engine, settings)
-    if sent["status"] not in ("off", "nothing new"):
-        say(f"alerts: {sent['status']}, {sent['sent']} bets")
+    from sports_sniper import research
     if evaluate and research.due(settings):          # once a day: the report, the model calibration and the parlay links
         try:
             done = research.evaluate(engine, settings)

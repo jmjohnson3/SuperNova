@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101a2a"><meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="Your private SuperNova paper opportunities and price checks.">
+  <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/parlay.css"><link rel="stylesheet" href="/views.css">
+  <title>SuperNova · Research desk</title><script src="/app.js" defer></script><script src="/parlay.js" defer></script><script src="/views.js" defer></script><script src="/panels.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/" aria-label="SuperNova home"><img src="/icon.svg" alt="" width="36" height="36">SuperNova<span>BETTING RESEARCH</span></a><span class="paper-pill">PAPER ONLY</span></header>
+  <main>
+    <p id="startup" class="statusbar" role="status">Connecting to your private server…</p>
+    <section id="connect" hidden class="connect panel">
+      <span class="eyebrow">YOUR PRIVATE APP</span><h1>Keep a good price<br>within reach.</h1>
+      <p>Connect this device to see saved opportunities, get alerts, and record the prices you find.</p>
+      <form id="login-form"><label for="pair-code">Device pairing code</label><input id="pair-code" type="password" required autocomplete="current-password" placeholder="Paste your pairing code"><button class="primary" type="submit">Connect this device</button></form>
+      <p class="muted">Find the code in your dashboard under <strong>Connect phone app</strong>. You only need to pair once per browser.</p>
+    </section>
+    <section id="workspace" hidden>
+      <div class="intro"><span class="eyebrow">YOUR RESEARCH DESK</span><h1 id="page-title">Your next price check.</h1><p id="page-description">Saved picks. Exact prices. Evidence you can verify.</p></div>
+      <div class="statusbar"><span id="scan-state">Reading saved scans…</span><button id="refresh" class="text-button">Refresh</button></div>
+      <div id="offline" class="notice" hidden>Connection lost. Displayed prices may be out of date. Reconnect before saving a check.</div>
+      <div id="install" class="notice" hidden><strong>Make it your phone app.</strong> On iPhone, use Share → Add to Home Screen, then open that icon to enable notifications.</div>
+      <section id="offers-panel">
+        <div class="section-head"><div class="segmented" role="group" aria-label="Offer view"><button id="current-tab" class="selected">Current <span id="current-count">0</span></button><button id="recent-tab">Recent</button></div><span class="small muted">No wagers placed</span></div>
+        <div class="filters"><label>Sport<select id="sport-filter"><option value="">All sports</option><option value="nba">NBA</option><option value="nfl">NFL</option><option value="ncaaf">NCAA football</option><option value="mlb">MLB</option></select></label><label>Sportsbook<select id="book-filter"><option value="">All sportsbooks</option></select></label></div>
+        <div id="offers" class="cards" aria-live="polite"></div>
+        <p class="footnote">An estimated edge is a research signal. A saved quote does not establish availability in your account.</p>
+      </section>
+      <section id="explore-panel" hidden aria-label="All dashboard views">
+        <div id="view-catalog" class="view-catalog"></div>
+      </section>
+      <section id="research-panel" hidden aria-label="Dashboard view">
+        <div class="section-head"><button id="all-views" class="text-button">All views</button><div><button id="panel-export" class="text-button" disabled>Export view</button><button id="panel-refresh" class="secondary">Refresh view</button></div></div>
+        <p id="panel-status" class="statusbar" role="status"></p>
+        <div id="panel-tools" class="panel-tools" hidden>
+          <label class="view-search" for="panel-search">Search this view<input id="panel-search" type="search" placeholder="Player, team, matchup…"></label>
+          <label id="panel-section-label" for="panel-section" hidden>Show<select id="panel-section" aria-label="Show section"><option value="">All sections</option></select></label>
+          <details id="panel-filter-details" class="view-filter-details"><summary>More filters</summary><div class="view-filter-grid">
+            <label for="panel-sport">Sport<select id="panel-sport" aria-label="Filter sport"><option value="">All sports</option></select></label>
+            <label for="panel-book">Sportsbook<select id="panel-book" aria-label="Filter sportsbook"><option value="">All sportsbooks</option></select></label>
+            <label for="panel-market">Statistic<select id="panel-market" aria-label="Filter statistic"><option value="">All statistics</option></select></label>
+            <label for="panel-result">Outcome<select id="panel-result" aria-label="Filter outcome"><option value="">All outcomes</option></select></label>
+            <label for="panel-strategy">Strategy<select id="panel-strategy" aria-label="Filter strategy"><option value="">All strategies</option></select></label>
+            <label for="panel-replay">Evidence type<select id="panel-replay" aria-label="Filter evidence type"><option value="">All entries</option></select></label>
+            <label class="check-label" id="panel-history-label" hidden><input type="checkbox" id="panel-history"> Include expired quotes</label>
+          </div><button id="panel-reset" type="button" class="text-button">Reset filters</button></details>
+          <div id="panel-active-filters" class="active-filters" hidden></div>
+        </div>
+        <div id="panel-content" aria-live="polite"></div>
+      </section>
+      <section id="settings-panel" hidden>
+        <p><a id="full-dashboard" class="secondary" target="_blank" rel="noopener noreferrer">Open full dashboard</a></p>
+        <div class="panel"><span class="eyebrow">ON YOUR DEVICE</span><h2>Notifications</h2><p id="notification-state">Checking notification support…</p><div class="button-row"><button id="enable-push" class="primary">Enable notifications</button><button id="test-push" class="secondary" hidden>Send a test</button><button id="disable-push" class="text-button" hidden>Turn off</button></div><p id="test-status" role="status" hidden></p><p id="worker-state" class="muted small"></p></div>
+        <form id="preferences-form" class="panel"><h2>Make alerts useful.</h2><fieldset><legend>Sports</legend><div id="sport-options" class="choices"></div></fieldset><fieldset><legend>Sportsbooks</legend><div id="book-options" class="choices"></div></fieldset><label class="check-label"><input type="checkbox" id="quiet-enabled"> Quiet hours</label><div class="filters"><label>From<input type="time" id="quiet-start" required></label><label>Until<input type="time" id="quiet-end" required></label></div><label>Timezone<input id="timezone" value="America/Denver" required></label><p class="small muted">Alerts suppressed during quiet hours are not replayed later. Preferences affect notifications, not the experiment’s selections.</p><button class="primary" type="submit">Save preferences</button></form>
+        <details class="panel settings-history"><summary>Notification delivery history</summary><p class="muted small">Accepted means the push service accepted it. Received and opened are recorded separately when your phone can reach this app.</p><div id="delivery-list"></div></details>
+      </section>
+    </section>
+    <p id="message" class="message" role="status" hidden></p>
+  </main>
+  <nav id="navigation" hidden aria-label="Main navigation"><button id="nav-offers" class="active" aria-label="Opportunities">Prices</button><button id="nav-predictions" aria-label="Predictions">Forecasts</button><button id="nav-paper" aria-label="Paper bets">Ledger</button><button id="nav-explore">More</button><button id="nav-settings" aria-label="Notifications & settings">Settings</button></nav>
+  <dialog id="offer-dialog">
+    <div class="dialog-head"><span class="paper-pill">PAPER PRICE CHECK</span><button id="close-dialog" class="text-button">Close</button></div>
+    <div id="offer-detail"></div>
+    <form id="check-form">
+      <h3>What did you find?</h3><p class="muted small">Check your sportsbook account, then save the exact line and odds—even if they’re worse.</p>
+      <label for="check-outcome">Result</label>
+      <select id="check-outcome"><option value="available">Available at the saved price</option><option value="changed">Line or price changed</option><option value="gone">Offer disappeared</option><option value="suspended">Offer suspended</option></select>
+      <div class="filters" id="check-price-fields"><label>Displayed line<input id="check-line" type="number" step="any"></label><label>American odds<input id="check-price" type="number" step="1" placeholder="e.g. -110"></label></div>
+      <label>When you checked (your local time)<input id="check-time" type="datetime-local" step="1" required></label>
+      <button id="save-check" class="primary" type="submit">Save price check</button><p id="check-message" role="status" class="small"></p>
+    </form>
+  </dialog>
+</body>
+</html>

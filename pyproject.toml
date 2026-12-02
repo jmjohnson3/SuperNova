@@ -9,6 +9,9 @@ requires-python = ">=3.10"
 dependencies = [
     "aiohttp",
     "httpx",
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.30,<1",
+    "pywebpush>=2,<3",
     "joblib",
     "lightgbm",
     "nba_api",
@@ -37,4 +40,4 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-sports_sniper = ["fixtures/*.json", "README.md"]
+sports_sniper = ["fixtures/*.json", "README.md", "mobile/static/*"]
