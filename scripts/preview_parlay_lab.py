@@ -90,6 +90,9 @@ def main():
                     page.locator('.view-tile').filter(has_text='Parlay Lab').click()
                     page.locator('.lab-leg').first.wait_for()
                     print('Parlay cards loaded; checking slip interactions', flush=True)
+                    assert page.locator('.lab-leg').count()==7
+                    assert page.locator('#lab-book').input_value()==''
+                    page.locator('#lab-book').select_option('fanduel')
                     assert page.locator('.lab-leg').count()==6
                     card = page.locator('.lab-leg').first
                     assert card.locator('.leg-metrics').inner_text().splitlines()[:8]==[
@@ -161,6 +164,14 @@ def main():
                     assert page.locator('.slip-open').is_disabled()
                     assert page.locator('#lab-search').input_value() == 'Alex'
                     print('Automatic scan refresh, filters, slip and expired-price guards passed', flush=True)
+                    page.locator('#lab-freshness').select_option('current')
+                    assert page.locator('.lab-leg').count()==0
+                    page.get_by_role('button',name='Reset filters',exact=True).click()
+                    assert page.locator('.lab-leg').count()==7
+                    page.locator('#lab-book').select_option('draftkings')
+                    assert page.locator('.lab-leg').count()==1 and page.locator('.lab-leg').get_by_role('button').is_disabled()
+                    page.screenshot(path=str(report/'draftkings-saved-prices.png'),full_page=True)
+                    print('DraftKings and all-day/current-price filters passed',flush=True)
                     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                     assert not errors, errors
                     browser.close()
@@ -169,7 +180,8 @@ def main():
                         'single book', 'draft persists across views', 'same-game quoted price',
                         'combined selection handoff', 'missing-link fallback', 'missing forecasts',
                         'player filter', 'automatic refresh', 'filter/slip preservation',
-                        'changed odds notice', 'expired prices disabled', 'no JavaScript errors']), indent=2)+'\n')
+                        'changed odds notice', 'expired prices disabled', 'all sportsbooks', 'DraftKings filter',
+                        'current-price filter', 'reset filters', 'no JavaScript errors']), indent=2)+'\n')
                 print('Parlay browser checks passed; all picks were hypothetical fixtures.', flush=True)
             finally:
                 server.should_exit = True

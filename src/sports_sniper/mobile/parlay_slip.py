@@ -23,6 +23,8 @@ def number(value):
 
 def forecast(props, leg, now):
     empty = dict(model_prediction=None, model_probability=None, model_at=None, model_version=None)
+    if leg.get('line') is None or leg.get('side') not in ('over','under'):
+        return empty
     if props is None or props.empty:
         return empty
     required = {'sport', 'player_key', 'market', 'start', 'made_at', 'projection'}

@@ -44,13 +44,22 @@ def main():
             elapsed = round(time.monotonic()-started, 3)
             availability = page.evaluate('() => desk.data.availability || null')
             if not page.locator('.lab-leg').count():
-                assert availability and availability['reason'] in ('no_current_prices','missing_paired_reference')
+                assert availability and availability['reason'] in ('no_saved_props_today',)
                 assert page.get_by_text(availability['message'],exact=True).is_visible()
                 assert page.get_by_role('button',name='View predictions',exact=True).is_visible()
                 assert page.locator('#parlay-slip').is_hidden()
                 page.get_by_role('button',name='View predictions',exact=True).click(trial=True)
             else:
                 assert page.get_by_text('Your slip · 0 picks', exact=True).is_visible()
+            assert page.locator('#lab-book option[value="draftkings"]').count()==1
+            counts=page.evaluate('() => Object.fromEntries((desk.data.books||[]).map(book=>[book,desk.data.legs.filter(l=>l.book===book).length]))')
+            page.locator('#lab-book').select_option('draftkings')
+            assert page.locator('.lab-leg').count()==min(24,counts.get('draftkings',0))
+            if counts.get('draftkings',0):
+                current=page.evaluate('() => desk.data.legs.filter(l=>l.book==="draftkings" && l.current && Date.parse(l.expires_at)>Date.now()).length')
+                page.locator('#lab-freshness').select_option('current')
+                assert page.locator('.lab-leg').count()==min(24,current)
+                page.locator('#lab-freshness').select_option('')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             page.screenshot(path=str(report/'phone.png'), full_page=True)
             page.set_viewport_size({'width':1440,'height':1000})
@@ -60,7 +69,7 @@ def main():
             assert not errors, errors
             result = dict(status='passed', checked_at=datetime.now(timezone.utc).isoformat(),
                 read_only=True, seconds_to_parlay=elapsed, visible_picks=page.locator('.lab-leg').count(),
-                availability=availability,
+                availability=availability, by_book=counts,
                 notifications_enabled=health['notifications_enabled'], page_errors=errors)
             (report/'result.json').write_text(json.dumps(result, indent=2)+'\n', encoding='utf-8')
             print(json.dumps(result), flush=True)

@@ -23,7 +23,7 @@ test('matching offer opens the shared slip and replaces another side',async()=>{
   assert.equal(f.draft().length,1);assert.equal(f.draft()[0].side,'under');
 });
 test('changed price, missing exact line and expired quotes do not create picks',async()=>{
-  for(const change of [{price:-125},{line:25.5},{expires_at:new Date(Date.now()-1000).toISOString()}]){
+  for(const change of [{current:false},{price:-125},{line:25.5},{expires_at:new Date(Date.now()-1000).toISOString()}]){
     const f=fixture();const original={...f.leg};f.context.data.legs=[{...f.leg,...change}];
     await assert.rejects(f.context.lab.addFrom(original));assert.deepEqual(f.draft(),[]);
   }

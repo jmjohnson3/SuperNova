@@ -227,7 +227,7 @@ def create_app(settings=None, engine=None, config=None, *, worker=False):
         if len({(r['event_id'],r['player_key'],r['market'].removesuffix('_alternate')) for r in chosen}) != len(chosen):
             raise HTTPException(422, 'Choose only one side and line for each player statistic in a game')
         now = datetime.now(timezone.utc)
-        if any(datetime.fromisoformat(r['expires_at']) <= now for r in chosen):
+        if any(r.get('current') is False or datetime.fromisoformat(r['expires_at']) <= now for r in chosen):
             raise HTTPException(409, 'A saved leg expired. Refresh the prices before calculating.')
         with Session(engine) as session:
             for leg in chosen:
@@ -247,16 +247,22 @@ def create_app(settings=None, engine=None, config=None, *, worker=False):
         device_id(request)
         from sports_sniper import parlay, parlay_legs
         chosen = parlay_selection(body)
+        if any(r.get('calculation_supported') is False for r in chosen):
+            raise HTTPException(409, 'Combined probability estimates are unavailable for one or more selected markets. You can still review fresh picks at the sportsbook.')
         if body.price is not None and not 100 <= abs(body.price) <= 1000000:
             raise HTTPException(422, 'Enter valid American odds')
         correlations = parlay.load(parlay.default_path(settings.database_url))
         if not correlations: raise HTTPException(409, 'Saved correlation estimates are unavailable')
         same_game = len({r['event_id'] for r in chosen}) < len(chosen)
         price = body.price if body.price is not None else None if same_game else parlay_legs.american(parlay_legs.multiplied_decimal(chosen))
-        result = parlay.evaluate(chosen, correlations, chosen[0]['sport'], price)
+        result = dict(joint=None, ev=None, independent=None)
+        if all(r.get('probability') is not None and 0 < r['probability'] < 1 for r in chosen):
+            result = parlay.evaluate(chosen, correlations, chosen[0]['sport'], price)
         model_result = None
         if all(r.get('model_probability') is not None and 0 < r['model_probability'] < 1 for r in chosen):
             model_result = parlay.evaluate([dict(r, probability=r['model_probability']) for r in chosen], correlations, chosen[0]['sport'], price)
+        if result['joint'] is None and model_result is None:
+            raise HTTPException(409, 'A probability is missing for one or more picks. Opening the sportsbook is still available for fresh prices.')
         return clean(dict(**result, model_estimate=model_result, price=price,
             needs_sportsbook_price=same_game and body.price is None, research_only=True))
 

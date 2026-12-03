@@ -109,29 +109,16 @@ def test_cache_ttl_does_not_change_displayed_generation(setup):
         panels.close()
 
 
-def test_empty_lab_explains_old_quotes_without_making_them_selectable(setup, monkeypatch):
+def test_empty_day_keeps_draftkings_discoverable(setup, monkeypatch):
+    from sports_sniper.mobile import parlay_catalog
+    monkeypatch.setattr(parlay_catalog, 'price_rows', lambda *args:[])
     panels = Panels(setup.engine,setup.settings)
-    monkeypatch.setattr(panels,'newest',lambda:pd.DataFrame())
     try:
-        data = panels.parlay(setup.now+timedelta(minutes=11))
-        assert not data['legs'] and data['availability']['reason']=='no_current_prices'
-        assert data['availability']['last_observed_at'] is not None
+        data = panels.parlay(setup.now)
+        assert not data['legs'] and data['availability']['reason']=='no_saved_props_today'
+        assert 'draftkings' in data['books'] and data['slate_timezone']=='America/Denver'
         assert data['availability']['max_quote_age_seconds']==300
         assert 'does not request' in data['availability']['refresh_hint']
-    finally: panels.close()
-
-
-def test_empty_lab_distinguishes_missing_reference_from_missing_current_prices(setup):
-    panels = Panels(setup.engine,setup.settings)
-    fresh = pd.DataFrame([dict(sport='nba',market='player_points',book='fanduel')])
-    try:
-        data = panels.parlay_availability(setup.now,fresh)
-        assert data['reason']=='missing_paired_reference'
-        assert 'reference' in data['message']
-        with Session(setup.engine) as s:
-            for scan in s.scalars(select(db.Scan)): scan.source='sample'
-            s.commit()
-        assert panels.parlay_availability(setup.now,pd.DataFrame())['last_observed_at'] is None
     finally: panels.close()
 
 

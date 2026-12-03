@@ -207,6 +207,24 @@ Push subscription endpoints are restricted to known browser push services.
 
 ## Checks
 
+Parlay Lab defaults to all saved player props for today's games (America/Denver),
+with FanDuel and DraftKings always present in its sportsbook selector. It includes
+collected alternate lines, combinations and one-sided props without requiring
+a strategy edge, a model forecast, or paired reference prices. The day query keeps
+the latest exact selection per book/event/player/market/line/side; it excludes sample
+data and future observations. It does not add markets to the paid collection plan.
+
+Older and disappeared selections remain viewable with disabled add buttons.
+Current prices still require the original quote freshness and latest-event checks,
+including server revalidation before handoff. Separate filters show current prices
+or all saved prices. The slip remains restricted to one sportsbook.
+
+Independent-market probabilities require fresh paired quotes for the exact event
+and line; they stay unknown when absent. Integer-line no-vig prices do not become
+unconditional win probabilities without push evidence. Unsupported markets and
+integer lines can be handed off at fresh prices, but combined calculations remain
+disabled without evidence for correlations and the treatment of pushed legs.
+
 The Today view reads saved schedules for the next 24 hours, forecast timestamps,
 quote-update times, scanner timing constants and source-health reports. It does
 not run a scan. Waiting for a planned window, missing fresh quotes during that

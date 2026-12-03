@@ -176,8 +176,10 @@ class Panels:
         now = time.monotonic()
         revision = None
         if key == 'parlay' and self.engine is not None:
+            from .parlay_catalog import day_bounds
             with Session(self.engine) as session:
-                revision = session.scalar(select(func.max(db.Scan.id)).where(db.Scan.source != 'sample'))
+                revision = (session.scalar(select(func.max(db.Scan.id)).where(db.Scan.source != 'sample')),
+                            day_bounds(datetime.now(timezone.utc))[0].isoformat())
         with self.lock:
             if not _background: self.last_requested = now
             entry = self.entries.get(key)
@@ -469,29 +471,15 @@ class Panels:
             markdown_sections(ROOT/'reports/sniper_middles_latest.md'))
 
     def parlay(self, now, enrich=True):
-        from sports_sniper import parlay, parlay_legs
-        from .parlay_slip import forecast
-        prices = self.newest()
-        legs = []
-        quote_groups = {} if prices.empty else {k:v for k,v in prices.groupby(
-            ['event_id','book','player_key','market','line','side'], sort=False)}
-        for book in self.settings.bet_books:
-            for leg in parlay_legs.book_legs(prices,self.settings,book):
-                leg['id'] = len(legs)
-                leg['team'] = None
-                quotes = quote_groups[(leg['event_id'],book,leg['player_key'],leg['market'],leg['line'],leg['side'])]
-                leg['expires_at'] = min(leg['commence_time'], quotes.last_update.min()+timedelta(seconds=self.settings.max_quote_age_seconds),
-                    quotes.observed_at.min()+timedelta(minutes=self.settings.fresh_minutes)).isoformat()
-                leg['observed_at'] = quotes.observed_at.min().isoformat()
-                leg['updated_at'] = quotes.last_update.min().isoformat()
-                leg['market_label'] = market_label(leg['market'])
-                leg.update(forecast(None, leg, now))
-                legs.append(leg)
-        value = dict(sections=[], legs=legs, correlations_available=False,
-            availability=self.parlay_availability(now, prices) if not legs else None,
-            model_sources_unavailable=[], enrichment_pending=bool(legs), revision='prices',
-            notice=None)
-        return self.enrich_parlay(value, now) if enrich and legs else value
+        from .parlay_catalog import catalog
+        data = catalog(self.engine, self.settings, now)
+        value = dict(data, sections=[], correlations_available=False,
+            availability=(dict(reason='no_saved_props_today', message="No player-prop prices have been saved for today's games yet.",
+                max_quote_age_seconds=self.settings.max_quote_age_seconds,
+                collection_hint='Prices appear after the scheduled collector saves them. You can review player forecasts in Predictions.',
+                refresh_hint='This view reloads saved quotes automatically; it does not request new sportsbook prices.') if not data['legs'] else None),
+            model_sources_unavailable=[], enrichment_pending=bool(data['legs']), revision='prices', notice=None)
+        return self.enrich_parlay(value, now) if enrich and data['legs'] else value
 
     def enrich_parlay(self, value, now=None):
         from sports_sniper import parlay, predictions
@@ -521,31 +509,6 @@ class Panels:
             correlations_available=bool(teams) and bool(parlay.load(parlay.default_path(self.settings.database_url))),
             model_sources_unavailable=unavailable,
             timings=dict(value.get('timings', {}), evidence_ms=round((time.monotonic()-started)*1000, 1))))
-
-    def parlay_availability(self, now, prices):
-        """Explain an empty live list without returning expired prices as picks."""
-        from sports_sniper.parlay import STATS
-        markets = {market for group in STATS.values() for market in group.values()}
-        supported = prices[(prices.sport.isin(('nba','nfl'))) & prices.market.isin(markets) &
-                           prices.book.isin(self.settings.bet_books)] if not prices.empty else prices
-        reason = 'no_current_prices' if supported.empty else 'missing_paired_reference'
-        latest = None
-        with Session(self.engine) as s:
-            latest = s.execute(select(db.PriceRow.observed_at, db.PriceRow.last_update)
-                .join(db.Scan, db.Scan.id == db.PriceRow.scan_id)
-                .where(db.Scan.source != 'sample', db.PriceRow.sport.in_(('nba','nfl')),
-                    db.PriceRow.book.in_(self.settings.bet_books), db.PriceRow.market.in_(tuple(markets)),
-                    db.PriceRow.commence_time > now, db.PriceRow.observed_at <= now,
-                    db.PriceRow.observed_at >= now-timedelta(hours=36))
-                .order_by(db.PriceRow.observed_at.desc(), db.PriceRow.id.desc()).limit(1)).first()
-        return dict(reason=reason,
-            message=('Waiting for current player-prop prices.' if reason == 'no_current_prices' else
-                     'Current props are saved, but none have the paired sportsbook and reference prices needed here.'),
-            last_observed_at=db.as_utc(latest.observed_at).isoformat() if latest else None,
-            last_updated_at=db.as_utc(latest.last_update).isoformat() if latest else None,
-            max_quote_age_seconds=self.settings.max_quote_age_seconds,
-            collection_hint='Player-prop scans run closer to game time. You can review saved predictions now.',
-            refresh_hint='Refresh reloads saved quotes; it does not request new sportsbook prices.')
 
     def history(self):
         """The same season game logs as the radar, with one roster lookup per player."""
