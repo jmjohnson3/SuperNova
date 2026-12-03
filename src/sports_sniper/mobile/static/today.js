@@ -6,7 +6,8 @@ function renderToday(root,data){
   if(data.issues?.length)root.append(el('p',data.issues.join(' · ')+'. Missing data does not mean a successful run.','notice'));
   if(!games.length)root.append(el('p',data.issues?.length?'The saved schedule could not be fully read.':'No games are saved in the next 24 hours or the last three hours.','empty'));
   const grid=el('div',undefined,'today-grid');
-  for(const game of games){const card=el('article',undefined,'panel today-game'),tag=el('div',undefined,'view-card-top');tag.append(el('span',sportNames[game.sport]||game.sport,'sport'),el('span',game.collection,'collection-state'));card.append(tag,el('h3',`${game.away} @ ${game.home}`),el('p',when(game.start),'game'));
+  const now=Date.now(),ordered=[...games].sort((a,b)=>Number(Date.parse(a.start)<=now)-Number(Date.parse(b.start)<=now)||Date.parse(a.start)-Date.parse(b.start));
+  for(const game of ordered){const card=el('article',undefined,'panel today-game'),tag=el('div',undefined,'view-card-top');tag.append(el('span',sportNames[game.sport]||game.sport,'sport'),el('span',game.collection,'collection-state'));card.append(tag,el('h3',`${game.away} @ ${game.home}`),el('p',when(game.start),'game'));
     const dl=el('dl',undefined,'record-fields');
     const add=(label,text)=>dl.append(el('dt',label),el('dd',text));
     for(const [key,label]of [['games','Game forecast'],['props','Player forecasts']]){const f=game.forecasts?.[key]||{};add(label,(f.status||'Unknown')+(f.at?' · '+when(f.at):''));}
