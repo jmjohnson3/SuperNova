@@ -41,6 +41,7 @@ def serialize(b, o, seen, settings, now):
                 title=f'{b.player} {describe(b.side, b.line)} {market_label(b.market)}', game=b.event_name,
                 price=b.price, ev=b.ev, conservative_ev=b.conservative_ev, probability=b.probability,
                 model_probability=b.model_probability, model_version=b.model_version, evidence=b.evidence,
+                model_prediction=None, model_prediction_note='A stat prediction was not stored with this locked decision. See current forecasts separately.',
                 explanation=o.explanation if o else '', link=link, observed_at=stamp(b.price_observed_at),
                 quote_updated_at=stamp(o.last_update) if o else None, created_at=stamp(b.created_at),
                 starts_at=stamp(b.commence_time), expires_at=stamp(expiry), current=current,

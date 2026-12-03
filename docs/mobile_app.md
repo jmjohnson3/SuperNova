@@ -207,6 +207,27 @@ Push subscription endpoints are restricted to known browser push services.
 
 ## Checks
 
+The Today view reads saved schedules for the next 24 hours, forecast timestamps,
+quote-update times, scanner timing constants and source-health reports. It does
+not run a scan. Waiting for a planned window, missing fresh quotes during that
+window, old heartbeats and explicit source failures are distinct. The legacy NBA
+schedule may stop in the previous season; a disclosed fallback uses the saved
+NBA game forecasts, which cannot establish completeness for unforecast games.
+
+Pick cards put odds, stat prediction, model chance, independent-market chance and
+quote age together. Quote age uses the book's update time. Locked paper decisions
+that never stored a stat mean show it as missing; a newer forecast is not silently
+substituted into the old decision. Parlay Lab can show the matching saved forecast
+after its independent evidence read completes.
+
+Model Comparison starts with paired prospective minutes, points and stat-mean
+reports. It preserves each baseline, player-game/game count, RMSE/MAE and the
+report's game-cluster uncertainty. Four-stat mean comparisons retain their 98.75%
+intervals; other displayed intervals retain 95%. Exact-offer Brier results stay
+separate by sportsbook, selection cohort and production version. Saved historical
+comparisons remain below these sections. Missing scores are unknown, and none of
+these app views promotes a model or authorizes wagers.
+
 Price views use separate workers from saved research reports. Parlay Lab publishes
 quotes first, then adds forecasts and correlation evidence from a separate worker.
 API snapshots include queue, build, and evidence timings. Run

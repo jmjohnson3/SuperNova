@@ -1,7 +1,7 @@
 'use strict';
 // Views share the paired session. Read-only snapshots can paint before their refresh.
 const desk={catalog:null,key:null,data:null,request:0,timer:null,poll:null,limits:{},selected:new Set(),cache:new Map(),filters:new Map()};
-const reusableViews=new Set(['predictions','paper','performance','backtest','models','profit','nfl-report','radar']);
+const reusableViews=new Set(['today','predictions','paper','performance','backtest','models','profit','nfl-report','radar']);
 document.addEventListener('session-ended',()=>{clearTimeout(desk.timer);desk.request++;desk.cache.clear();desk.filters.clear();desk.data=null;desk.catalog=null;desk.selected.clear();$('panel-content').replaceChildren();});
 function safeLink(value){try{const url=new URL(value);return url.protocol==='https:'&&!url.username?url.href:null;}catch{return null;}}
 function display(value){if(value===null||value===undefined)return 'Unknown';if(Array.isArray(value))return value.map(display).join(' to ');if(typeof value==='object')return Object.entries(value).map(([k,v])=>`${k}: ${display(v)}`).join(' · ');if(typeof value==='boolean')return value?'Yes':'No';if(typeof value==='number')return Number.isInteger(value)?String(value):Number(value.toFixed(4)).toString();if(/^\d{4}-\d\d-\d\dT/.test(value))return when(value);return String(value).replace(/\*\*/g,'');}
@@ -38,7 +38,7 @@ async function openTab(key,refresh=false){
       $('panel-status').textContent=(data.stale?'Showing previous snapshot from ':'Loaded ')+when(data.generated_at)+(data.refreshing?' · updating in background…':data.refresh_error?' · '+data.refresh_error:' · saved data');$('panel-export').disabled=false;
       if(key==='parlay')$('panel-status').textContent+=data.enrichment_pending?' · loading forecast details…':' · auto-updates while open';
       if(changed){const focused=document.activeElement,id=focused?.id,caret=focused?.selectionStart,scroll=window.scrollY;setupFilters();restoreFilters();renderPanel();if(key==='parlay'&&id?.startsWith('lab-')){const next=$(id);next?.focus({preventScroll:true});if(caret!=null&&next?.setSelectionRange)next.setSelectionRange(caret,caret);}if(key==='parlay')window.scrollTo(0,scroll);}
-      if(data.refreshing||data.enrichment_pending)schedule(900);else if(key==='parlay')schedule(10000);
+      if(data.refreshing||data.enrichment_pending)schedule(900);else if(key==='parlay')schedule(10000);else if(key==='today')schedule(30000);
     }catch(e){if(serial!==desk.request)return;$('panel-status').textContent=desk.data?'Could not refresh. Showing the saved snapshot from '+when(desk.data.generated_at)+'.':e.message;if(!desk.data)$('panel-content').replaceChildren(el('p','Refresh this view to retry. Your other views and notifications remain available.','notice'));if(key==='parlay')schedule(10000);}
     finally{fetching=false;}
   }
@@ -54,6 +54,7 @@ function setupFilters(){
   $('panel-section-label').hidden=sections.length<2;$('panel-section').replaceChildren(new Option('All sections',''));
   sections.forEach((section,index)=>$('panel-section').append(new Option(`${section.title}${section.rows?.length?' ('+section.rows.length+')':''}`,String(index))));
   if(sections.length>1){const first=desk.key==='predictions'&&sections[1]?.rows?.length?1:sections.findIndex(s=>s.rows?.length);$('panel-section').value=String(Math.max(0,first));}
+  if(desk.key==='models')$('panel-section').value='';
   $('panel-filter-details').hidden=!rows.length||(fields.every(([id])=>$(id).parentElement.hidden)&&$('panel-history-label').hidden);
 }
 function filteredRows(rows){const search=$('panel-search').value.trim().toLowerCase();
@@ -87,15 +88,16 @@ function renderRows(parent,section,index){
   if(rows.length>limit){const more=el('button',`Show 25 more (${rows.length} records)`,'secondary');more.addEventListener('click',()=>{desk.limits[index]=limit+25;renderRows(parent,section,index);});parent.append(more);}
 }
 function renderPanel(){
-  const root=$('panel-content');root.replaceChildren();if(!desk.data)return;
+  const root=$('panel-content');root.dataset.view=desk.key;root.replaceChildren();if(!desk.data)return;
   const chips=$('panel-active-filters');chips.replaceChildren();
   for(const id of [...filterIds.filter(id=>id!=='panel-section'),'panel-history']){const input=$(id),active=id==='panel-history'?input.checked:input.value;if(!active)continue;const text=id==='panel-history'?'Expired quotes':input.tagName==='SELECT'?input.selectedOptions[0].text:'Search: '+input.value;const chip=el('button',text+' ×','filter-chip');chip.type='button';chip.setAttribute('aria-label','Remove filter: '+text);chip.addEventListener('click',()=>{if(id==='panel-history')input.checked=false;else input.value='';desk.limits={};rememberFilters();renderPanel();});chips.append(chip);}chips.hidden=!chips.children.length;
   if(desk.data.notice)root.append(el('p',desk.data.notice,'notice'));appendMetrics(root,desk.data.metrics);
   if(desk.key==='parlay'){renderParlay(root);return;}
+  if(desk.key==='today'){renderToday(root,desk.data);return;}
   ViewCards.guide(root,desk.key);ViewCards.overview(root,desk.key,desk.data.sections||[]);
   if(desk.key==='shortlist')renderShortlistChecks(root);
   const selected=$('panel-section').value;
-  (desk.data.sections||[]).forEach((section,index)=>{if(selected!==''&&selected!==String(index))return;const details=el('details',undefined,'report-section');details.open=selected!==''||index===0;const summary=el('summary');summary.append(el('span',section.title));if(section.rows?.length)summary.append(el('span',String(filteredRows(section.rows).length),'section-count'));details.append(summary);const content=el('div',undefined,'report-body');details.append(content);let rendered=false;function fill(){if(!rendered&&details.open){renderRows(content,section,index);rendered=true;}}details.addEventListener('toggle',fill);root.append(details);fill();});
+  (desk.data.sections||[]).forEach((section,index)=>{if(selected!==''&&selected!==String(index))return;const details=el('details',undefined,'report-section');details.open=selected!==''||index===0||(desk.key==='models'&&index===1);const summary=el('summary');summary.append(el('span',section.title));if(section.rows?.length)summary.append(el('span',String(filteredRows(section.rows).length),'section-count'));details.append(summary);const content=el('div',undefined,'report-body');details.append(content);let rendered=false;function fill(){if(!rendered&&details.open){renderRows(content,section,index);rendered=true;}}details.addEventListener('toggle',fill);root.append(details);fill();});
 }
 function resetFilters(){for(const id of filterIds)if(id!=='panel-section')$(id).value='';$('panel-history').checked=false;desk.limits={};rememberFilters();renderPanel();}
 function renderParlay(root){
@@ -111,6 +113,7 @@ function renderShortlistChecks(root){
     const button=el('button','Save account price check','primary');button.type='submit';form.append(statusLabel,lineLabel,oddsLabel,confirmLabel,button);form.addEventListener('submit',async e=>{e.preventDefault();button.disabled=true;try{await api('/shortlist-checks',{method:'POST',body:JSON.stringify({decision_id:row.decision_id,side:row.side,outcome:status.value,line:line.value===''?null:Number(line.value),price:price.value===''?null:Number(price.value),personally_checked_now:confirm.checked})});message('Account check saved in the frozen trial.');}catch(error){message(error.message);}finally{button.disabled=false;}});card.append(form);root.append(card);}
 }
 $('nav-explore').addEventListener('click',explore);$('all-views').addEventListener('click',explore);
+$('open-today').addEventListener('click',()=>openTab('today').catch(e=>message(e.message)));
 $('nav-predictions').addEventListener('click',()=>openTab('predictions').catch(e=>message(e.message)));
 $('nav-paper').addEventListener('click',()=>openTab('paper').catch(e=>message(e.message)));
 $('panel-refresh').addEventListener('click',()=>openTab(desk.key,true).catch(e=>message(e.message)));

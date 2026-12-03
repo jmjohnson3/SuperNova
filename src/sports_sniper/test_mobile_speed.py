@@ -197,4 +197,4 @@ def test_compression_preserves_authenticated_live_prices(client):
     assert int(compressed.headers['content-length']) < len(compressed.content)
     assert compressed.headers['cache-control'] == 'no-store'
     assert compressed.json()['offers'] == plain.json()['offers']
-    assert len(client.get('/api/me').json()['tabs']) == 14
+    assert len(client.get('/api/me').json()['tabs']) == 15

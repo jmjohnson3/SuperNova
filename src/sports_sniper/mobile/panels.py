@@ -18,6 +18,7 @@ from sports_sniper.markets import book_label, market_label
 from sports_sniper.opportunities import describe
 
 TABS = [
+    ('today', 'Today', 'Overview', 'Upcoming games, forecast readiness, collection health and planned scans.'),
     ('board', 'Opportunity Board', 'Prices', 'Compare the saved prices and evidence behind each offer.'),
     ('predictions', 'Predictions', 'Forecasts', 'Game spreads, totals and player projections beside the stored line.'),
     ('nfl-report', 'NFL Report', 'Forecasts', 'Weekly matchup packets, injuries and saved sportsbook lines.'),
@@ -180,7 +181,7 @@ class Panels:
         with self.lock:
             if not _background: self.last_requested = now
             entry = self.entries.get(key)
-            ttl = 30 if key in ('board', 'longshots', 'movement', 'arbs', 'parlay', 'shortlist') else 120
+            ttl = 30 if key in ('today', 'board', 'longshots', 'movement', 'arbs', 'parlay', 'shortlist') else 120
             if entry and entry[0].done() and not entry[0].cancelled() and entry[0].exception() is None:
                 self.last_good[key] = entry[0].result()
             new_scan = key == 'parlay' and revision != self.scan_revision
@@ -195,7 +196,7 @@ class Panels:
             previous = self.last_good.get(key)
             # Only informational views may return an earlier snapshot during refresh.
             # Live quote views and parlay/shortlist actions always wait for their rebuild.
-            can_reuse = key in ('predictions', 'paper', 'performance', 'backtest', 'models', 'profit', 'nfl-report', 'radar')
+            can_reuse = key in ('today', 'predictions', 'paper', 'performance', 'backtest', 'models', 'profit', 'nfl-report', 'radar')
             if previous and previous.get('generated_at'):
                 age = (datetime.now(timezone.utc)-datetime.fromisoformat(previous['generated_at'])).total_seconds()
                 can_reuse = can_reuse and 0 <= age <= 600
@@ -291,9 +292,10 @@ class Panels:
             current = not r.superseded and r.observed_at <= now and r.last_update <= now and expiry > now
             row = {'Offer':title(r), 'Game':r.event_name, 'Sport':r.sport.upper(), 'Book':book_label(r.book),
                 'Odds':fmt(r.price, 'odds'), 'Estimated EV':fmt(r.ev, 'pct'), 'Conservative EV':fmt(r.conservative_ev, 'pct'),
-                'Evidence':r.evidence, 'Model chance':fmt(r.model_probability, 'pct'), 'Seen':fmt(r.observed_at, 'time'),
+                'Evidence':r.evidence, 'Model chance':fmt(r.model_probability, 'pct'),
+                'Market chance':fmt(r.probability, 'pct'), 'Model prediction':'Not stored with this decision', 'Seen':fmt(r.observed_at, 'time'),
                 'Quote updated':fmt(r.last_update, 'time'), 'Explanation':r.explanation,
-                '_link':link(r.link, self.settings), '_opportunity_id':r.id if r.status == 'priced' else None, '_current':bool(current), '_expires_at':expiry.isoformat()}
+                '_quote_at':r.last_update.isoformat(), '_link':link(r.link, self.settings), '_opportunity_id':r.id if r.status == 'priced' else None, '_current':bool(current), '_expires_at':expiry.isoformat()}
             if r.sport in ('nba', 'nfl') and r.market.startswith('player_'):
                 row['_parlay'] = dict(book=r.book, sport=r.sport, event_id=r.event_id,
                     player_key=r.player_key, market=r.market, line=r.line, side=r.side, price=r.price)
@@ -409,8 +411,13 @@ class Panels:
             notice='Saved historical research at observed prices. Exploring these results does not change the frozen strategies.')
 
     def models(self, now):
-        return dict(sections=markdown_sections(ROOT/'reports/sniper_backtest_latest.md', lambda h: h.startswith(('Model against','NBA candidate'))),
+        from .model_comparison import sections
+        return dict(sections=sections(now, report)+markdown_sections(ROOT/'reports/sniper_backtest_latest.md', lambda h: h.startswith(('Model against','NBA candidate'))),
             notice='Lower probability error is better. Historical comparisons and prospectively frozen experiments are separate evidence.')
+
+    def today(self, now):
+        from .overview import build
+        return build(self.engine, self.settings, now, report)
 
     def radar(self, now):
         from sports_sniper import breakout

@@ -66,9 +66,18 @@ const ViewCards=(()=>{
     }else if('Return if miss'in row){
       card.append(el('p',`${value(row.Statistic)} · ${value(row.Type)}`,'view-subtitle'));used.add('Statistic');used.add('Type');
       fields(card,row,['Over','Under'],used);metrics(card,row,['Return if miss','Return if middle','Break-even chance'],used);
+    }else if(section.kind==='model_accuracy'){
+      card.append(el('p',`${value(row.Stat)} · compared with ${value(row.Baseline)}`,'view-subtitle'));
+      used.add('Stat');used.add('Baseline');
+      metrics(card,row,row.Stat==='Minutes'?['Candidate MAE','Baseline MAE','Games']:['Candidate RMSE','Baseline RMSE','Games'],used);
+      fields(card,row,['Player-games','95% gain interval','98.75% gain interval','Interval measures','Report status','Report saved'],used);
+    }else if(section.kind==='model_probability'){
+      metrics(card,row,['Candidate Brier','Production Brier','Market Brier'],used);
+      fields(card,row,['Games','Offers','Cohort','95% gain vs production','95% gain vs market','Evidence','Report saved'],used);
     }else if('Odds'in row){
-      const specs=[['Odds','Saved odds']];if('Model chance'in row)specs.push('Model chance');else if('Model projection'in row)specs.push(['Model projection','Prediction']);if('Estimated EV'in row)specs.push('Estimated EV');
-      metrics(card,row,specs,used);fields(card,row,['Seen','Market','Evidence'],used);
+      const specs=[['Odds','Sportsbook odds']];if('Model prediction'in row)specs.push('Model prediction');else if('Model projection'in row)specs.push(['Model projection','Prediction']);if('Model chance'in row)specs.push('Model chance');if('Market chance'in row)specs.push('Market chance');if('Estimated EV'in row)specs.push('Estimated EV');
+      metrics(card,row,specs,used);if(row._quote_at){const age=el('p','Quote age: ','muted small');age.append(quoteClock(row._quote_at));card.append(age);}fields(card,row,['Seen','Market','Evidence'],used);
+      if(missing(row['Model chance']))card.append(el('p','No model probability was saved for this exact offer.','muted small'));
     }else{
       const preferred=['W–L–P','W-L-P','W–L','Paper profit','ROI','95% interval','Brier','MAE','Selected completed','Account checks with exact closes','Review','Settled','Bets'];
       const keys=preferred.filter(k=>k in row&&!used.has(k));
@@ -91,6 +100,6 @@ const ViewCards=(()=>{
     const box=el('section',undefined,'ledger-overview');box.append(el('p',`${rows.length} matching paper entries · each row retains its strategy`, 'muted small'));
     const list=el('div',undefined,'record-counts');for(const [label,n]of Object.entries(counts)){if(label==='Unknown'&&!n)continue;const item=el('div');item.append(el('strong',String(n)),el('span',label));list.append(item);}box.append(list);root.append(box);
   }
-  const groups=[['Find prices',['board','parlay','movement','arbs','longshots']],['Understand forecasts',['predictions','nfl-report','radar']],['Track results',['paper','performance','profit']],['Compare strategies',['shortlist','models','backtest']]];
+  const groups=[['Your day',['today']],['Find prices',['board','parlay','movement','arbs','longshots']],['Understand forecasts',['predictions','nfl-report','radar']],['Track results',['paper','performance','profit']],['Compare strategies',['shortlist','models','backtest']]];
   return {card,guide,overview,groups,friendly,addToSlip,findPrices};
 })();

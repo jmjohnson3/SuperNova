@@ -7,7 +7,7 @@
   <meta name="description" content="Your private SuperNova paper opportunities and price checks.">
   <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/parlay.css"><link rel="stylesheet" href="/views.css">
-  <title>SuperNova · Research desk</title><script src="/app.js" defer></script><script src="/parlay.js" defer></script><script src="/views.js" defer></script><script src="/panels.js" defer></script>
+  <title>SuperNova · Research desk</title><script src="/app.js" defer></script><script src="/parlay.js" defer></script><script src="/views.js" defer></script><script src="/panels.js" defer></script><script src="/today.js" defer></script>
 </head>
 <body>
   <header class="topbar"><a class="brand" href="/" aria-label="SuperNova home"><img src="/icon.svg" alt="" width="36" height="36">SuperNova<span>BETTING RESEARCH</span></a><span class="paper-pill">PAPER ONLY</span></header>
@@ -21,7 +21,7 @@
     </section>
     <section id="workspace" hidden>
       <div class="intro"><span class="eyebrow">YOUR RESEARCH DESK</span><h1 id="page-title">Your next price check.</h1><p id="page-description">Saved picks. Exact prices. Evidence you can verify.</p></div>
-      <div class="statusbar"><span id="scan-state">Reading saved scans…</span><button id="refresh" class="text-button">Refresh</button></div>
+      <div class="statusbar"><span id="scan-state">Reading saved scans…</span><div class="status-actions"><button id="open-today" class="text-button">Today</button><button id="refresh" class="text-button">Refresh</button></div></div>
       <div id="offline" class="notice" hidden>Connection lost. Displayed prices may be out of date. Reconnect before saving a check.</div>
       <div id="install" class="notice" hidden><strong>Make it your phone app.</strong> On iPhone, use Share → Add to Home Screen, then open that icon to enable notifications.</div>
       <section id="offers-panel">

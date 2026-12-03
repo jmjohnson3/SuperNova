@@ -7,6 +7,8 @@ function el(tag, text, cls) { const n=document.createElement(tag); if(text!==und
 function odds(v) { return v==null?'—':`${v>0?'+':''}${v}`; }
 function percent(v) { return v==null?'—':`${(v*100).toFixed(1)}%`; }
 function when(v) { return v?new Date(v).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'Unknown'; }
+function quoteAge(v){const seconds=(Date.now()-Date.parse(v))/1000;return !Number.isFinite(seconds)||seconds<0?'Unknown':seconds<60?`${Math.floor(seconds)}s old`:seconds<3600?`${Math.floor(seconds/60)}m old`:`${Math.floor(seconds/3600)}h old`;}
+function quoteClock(v){const node=el('span',quoteAge(v));if(v)node.dataset.quoteTime=v;return node;}
 function current(o) { return o.current && Date.parse(o.expires_at)>Date.now(); }
 function message(text) { $('message').textContent=text; $('message').hidden=false; clearTimeout(message.timer); message.timer=setTimeout(()=>$('message').hidden=true,7000); }
 async function api(path, options={}) {
@@ -55,7 +57,7 @@ function renderOffers(){
   filtered.slice(0,state.offerLimit).forEach(o=>{const card=el('article',undefined,'card');const top=el('div',undefined,'card-top');top.append(el('span',sportNames[o.sport]||o.sport,'sport'),el('span',current(o)?'Current paper offer':'Expired / history',`quote-state${current(o)?'':' expired'}`));card.append(top,el('h2',o.title),el('p',o.game,'game'));const price=el('div',undefined,'price-row');price.append(el('span',o.book_name,'book'),el('span',odds(o.price),'price'));card.append(price,metrics(o));const actions=el('div',undefined,'offer-actions');if(current(o)&&o.parlay_identity)ViewCards.addToSlip(actions,o.parlay_identity);const button=el('button','Review & check price',actions.children.length?'secondary':'primary');button.addEventListener('click',()=>openOffer(o));actions.append(button);card.append(actions,el('p',`Seen ${when(o.observed_at)} · starts ${when(o.starts_at)}`,'muted small'));$('offers').append(card);});
   if(filtered.length>state.offerLimit){const more=el('button',`Show 25 more (${filtered.length} saved picks)`,'secondary');more.addEventListener('click',()=>{state.offerLimit+=25;renderOffers();});$('offers').append(more);}
 }
-function metrics(o){const row=el('div',undefined,'metrics');[['Model chance',percent(o.model_probability)],['Estimated EV',percent(o.ev)],['Conservative EV',percent(o.conservative_ev)]].forEach(([label,value])=>{const box=el('div');box.append(el('span',label),el('strong',value));row.append(box);});return row;}
+function metrics(o){const row=el('div',undefined,'metrics pick-evidence');[['Sportsbook odds',odds(o.price)],['Model prediction',o.model_prediction==null?'—':Number(o.model_prediction).toFixed(1)],['Model chance',percent(o.model_probability)],['Market chance',percent(o.probability)],['Quote age',null],['Estimated EV',percent(o.ev)]].forEach(([label,value])=>{const box=el('div'),strong=el('strong',value===null?undefined:value);if(label==='Quote age')strong.append(quoteClock(o.quote_updated_at));box.append(el('span',label),strong);row.append(box);});if(o.model_prediction==null||o.model_probability==null){const note=el('p',o.model_prediction_note||'No matching model forecast was saved. Missing values are not zero.','muted small');note.classList.add('evidence-note');row.append(note);}return row;}
 function localInput(date){const d=new Date(date);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,19);}
 function openOffer(o){
   state.selected=o;state.requestId=crypto.randomUUID();$('offer-detail').replaceChildren();
@@ -107,4 +109,5 @@ $('test-push').addEventListener('click',async()=>{const button=$('test-push');bu
 window.addEventListener('online',load);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.me)load();});
 setInterval(()=>{if(!document.hidden&&state.me&&state.area==='offers')load();},20000);setInterval(()=>{if(state.me&&state.area==='offers'&&!$('offer-dialog').open&&state.liveKey!==state.offers.filter(current).map(o=>o.id).join(','))renderOffers();},10000);
 setInterval(()=>{const test=state.me?.latest_test;if(!document.hidden&&!$('settings-panel').hidden&&test&&!test.received_at&&!test.opened_at&&test.state!=='failed'&&Date.now()-Date.parse(test.created_at)<180000)refreshTestStatus();},3000);
+setInterval(()=>{if(!document.hidden)document.querySelectorAll('[data-quote-time]').forEach(node=>{node.textContent=quoteAge(node.dataset.quoteTime);});},5000);
 start();

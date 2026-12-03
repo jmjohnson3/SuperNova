@@ -40,7 +40,7 @@ def test_slow_view_is_single_flight_and_does_not_block_health(setup, client, mon
         assert client.get('/health').status_code == 200
         assert time.monotonic()-start < 2
         assert calls == ['models']
-        assert len(client.get('/api/tabs').json()) == 14
+        assert len(client.get('/api/tabs').json()) == 15
         assert client.get('/api/panels/unknown').status_code == 404
     finally:
         release.set()

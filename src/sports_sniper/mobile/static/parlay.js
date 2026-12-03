@@ -49,9 +49,10 @@ const ParlayLab=(()=>{
     const payload=()=>({generation:data.generated_at,legs:draft.map(l=>byKey.get(l.key)?.id)});
     function metrics(parent,l){
       const row=el('dl',undefined,'leg-metrics');
-      for(const [label,value]of [['Odds',odds(l.price)],['Model chance',l.model_probability==null?'—':percent(l.model_probability)],['Prediction',l.model_prediction==null?'—':Number(l.model_prediction).toFixed(1)]]){
+      for(const [label,value]of [['Odds',odds(l.price)],['Prediction',l.model_prediction==null?'—':Number(l.model_prediction).toFixed(1)],['Model chance',l.model_probability==null?'—':percent(l.model_probability)],['Market chance',percent(l.probability)]]){
         const cell=el('div');cell.append(el('dt',label),el('dd',value));row.append(cell);
-      }parent.append(row);
+      }const age=el('div'),value=el('dd');value.append(quoteClock(l.updated_at));age.append(el('dt','Quote age'),value);row.append(age);parent.append(row);
+      if(l.model_probability==null||l.model_prediction==null)parent.append(el('p',data.enrichment_pending?'Loading saved model evidence…':'No matching forecast or exact-line model probability is available. Missing values are not zero.','muted small'));
     }
     function choose(l){
       if(!current(l)&&!draft.some(r=>r.key===key(l))){say('This saved price expired. Wait for a current quote.');return;}
@@ -91,7 +92,7 @@ const ParlayLab=(()=>{
         metrics(card,l);
         const detail=el('details',undefined,'leg-evidence');detail.append(el('summary','Forecast & price details'));
         detail.append(el('p',`Market estimate: ${percent(l.probability)}. Model chance is for this exact side and line.`,'muted small'));
-        detail.append(el('p',l.model_at?`Forecast saved ${when(l.model_at)} · ${l.model_version||'Saved model'}`:'No matching saved forecast is available.','muted small'));
+        detail.append(el('p',l.model_at?`Forecast saved ${when(l.model_at)} · ${l.model_version||'Saved model'}`:data.enrichment_pending?'Saved forecast details are loading.':'No matching saved forecast is available.','muted small'));
         detail.append(el('p',`Quote observed ${when(l.observed_at)} · expires ${when(l.expires_at)}`,'muted small'));card.append(detail);
         const added=draft.some(r=>r.key===key(l)),button=el('button',added?'Remove from slip':'Add to slip',added?'secondary':'primary');button.type='button';button.dataset.add='true';button.disabled=!current(l);button.setAttribute('aria-label',`${added?'Remove':'Add'} ${l.player} ${l.side} ${l.line} ${l.market_label||markets.get(l.market)} ${added?'from':'to'} slip`);button.setAttribute('aria-pressed',String(added));button.addEventListener('click',()=>choose(l));card.append(button);cards.append(card);
       }

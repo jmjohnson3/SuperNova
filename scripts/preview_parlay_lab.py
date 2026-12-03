@@ -92,8 +92,9 @@ def main():
                     print('Parlay cards loaded; checking slip interactions', flush=True)
                     assert page.locator('.lab-leg').count()==6
                     card = page.locator('.lab-leg').first
-                    assert card.locator('.leg-metrics').inner_text().splitlines()==[
-                        'Odds', '-110', 'Model chance', '59.0%', 'Prediction', '26.8']
+                    assert card.locator('.leg-metrics').inner_text().splitlines()[:8]==[
+                        'Odds', '-110', 'Prediction', '26.8', 'Model chance', '59.0%', 'Market chance', '51.0%']
+                    assert 'Quote age' in card.locator('.leg-metrics').inner_text()
                     page.screenshot(path=str(report/'phone-browse.png'), full_page=True)
                     card.get_by_role('button').click()
                     page.locator('#parlay-slip summary').click()
