@@ -134,6 +134,7 @@ class Panels:
         self.enrichments = {}
         self.scan_revision = None
         self.completed_at = {}
+        self.invalidated = set()
         self.stop = threading.Event()
         self.warmer = None
         self.last_requested = time.monotonic()
@@ -157,6 +158,10 @@ class Panels:
         self.enrichment_pool.shutdown(wait=False, cancel_futures=True)
         self.forecast_pool.shutdown(wait=False, cancel_futures=True)
 
+    def invalidate_prices(self):
+        with self.lock:
+            self.invalidated.update(('today','predictions','board','longshots','movement','arbs','parlay'))
+
     def timed_build(self, key, queued):
         started = time.monotonic()
         try:
@@ -177,8 +182,10 @@ class Panels:
         revision = None
         if key == 'parlay' and self.engine is not None:
             from .parlay_catalog import day_bounds
+            from . import store
             with Session(self.engine) as session:
                 revision = (session.scalar(select(func.max(db.Scan.id)).where(db.Scan.source != 'sample')),
+                            session.scalar(select(func.max(store.OddsSnapshot.id))),
                             day_bounds(datetime.now(timezone.utc))[0].isoformat())
         with self.lock:
             if not _background: self.last_requested = now
@@ -189,11 +196,12 @@ class Panels:
             new_scan = key == 'parlay' and revision != self.scan_revision
             completed = self.completed_at.get(key)
             cached_at = completed[1] if entry and completed and completed[0] == entry[1] else entry[1] if entry else now
-            if not entry or (entry[0].done() and (new_scan or now-cached_at > ttl or refresh and now-cached_at > 5)):
+            if not entry or (entry[0].done() and (key in self.invalidated or new_scan or now-cached_at > ttl or refresh and now-cached_at > 5)):
                 pool = (self.forecast_pool if key == 'predictions' else self.price_pool
                         if key in ('board', 'longshots', 'parlay') else self.pool)
                 entry = (pool.submit(self.timed_build, key, now), now)
                 self.entries[key] = entry
+                self.invalidated.discard(key)
                 if key == 'parlay': self.scan_revision = revision
             previous = self.last_good.get(key)
             # Only informational views may return an earlier snapshot during refresh.
@@ -220,11 +228,16 @@ class Panels:
 
     def prices(self, hours=36, upcoming=False):
         from sports_sniper.dashboard.queries import read_prices
+        from .manual_prices import latest
         now = datetime.now(timezone.utc)
         data = read_prices(self.engine, now-timedelta(hours=hours), now if upcoming else None)
         with Session(self.engine) as s:
             ids = list(s.scalars(select(db.Scan.id).where(db.Scan.source != 'sample')))
-        return data[data.scan_id.isin(ids)]
+        data = data[data.scan_id.isin(ids)]
+        manual,_ = latest(self.engine,now)
+        manual = [r for r in manual if r['observed_at']>=now-timedelta(hours=hours) and (not upcoming or r['commence_time']>now)]
+        if manual:data=pd.concat([data,pd.DataFrame(manual)],ignore_index=True)
+        return data
 
     def newest(self, hours=3, current=True):
         # Current views reject older observations below anyway. Avoid loading
@@ -237,6 +250,8 @@ class Panels:
             now = datetime.now(timezone.utc)
             with Session(self.engine) as session:
                 seen = {r.event_id:db.as_utc(r.last_observed_at) for r in session.scalars(select(db.EventSeen))}
+            from .manual_prices import latest as manual_latest
+            for (_,event),at in manual_latest(self.engine,now)[1].items():seen[event]=max(seen.get(event,at),at)
             latest = data.event_id.map(seen)
             data = data[latest.isna() | (data.observed_at >= latest)]
             data = data[(data.observed_at <= now) & (data.last_update <= now) &
@@ -284,7 +299,20 @@ class Panels:
 
     def board(self, now, longshots=False):
         from sports_sniper.dashboard.queries import read_opportunities
+        from sports_sniper.normalize import Quote
+        from sports_sniper.opportunities import detect
+        from .manual_prices import latest
         frames = [read_opportunities(self.engine, now-timedelta(hours=36), src, tuple(self.settings.bet_books)) for src in ('saved', 'live')]
+        manual,seen=latest(self.engine,now)
+        with Session(self.engine) as session:
+            scheduled={r.event_id:db.as_utc(r.last_observed_at) for r in session.scalars(select(db.EventSeen))}
+        current_manual=[Quote(**{k:r[k] for k in Quote.__dataclass_fields__}) for r in manual
+            if r['commence_time']>now and r['observed_at']>=now-timedelta(minutes=self.settings.fresh_minutes)
+            and r['observed_at']>=seen.get((r['sport'],r['event_id']),r['observed_at'])
+            and now-timedelta(seconds=self.settings.max_quote_age_seconds)<=r['last_update']<=r['observed_at']
+            and r['observed_at']>=scheduled.get(r['event_id'],r['observed_at'])]
+        found=detect(current_manual,self.settings)
+        if found:frames.append(pd.DataFrame([dict(o.record(),id=None,superseded=False,data_source='mobile_manual') for o in found]))
         data = pd.concat(frames, ignore_index=True)
         if longshots: data = data[data.price >= self.settings.longshot_min_american]
         rows, thin = [], []
@@ -292,12 +320,14 @@ class Panels:
             expiry = min(r.commence_time, r.observed_at+timedelta(minutes=self.settings.fresh_minutes),
                          r.last_update+timedelta(seconds=self.settings.max_quote_age_seconds))
             current = not r.superseded and r.observed_at <= now and r.last_update <= now and expiry > now
+            if seen.get((r.sport,r.event_id),r.observed_at)>r.observed_at:current=False
             row = {'Offer':title(r), 'Game':r.event_name, 'Sport':r.sport.upper(), 'Book':book_label(r.book),
                 'Odds':fmt(r.price, 'odds'), 'Estimated EV':fmt(r.ev, 'pct'), 'Conservative EV':fmt(r.conservative_ev, 'pct'),
                 'Evidence':r.evidence, 'Model chance':fmt(r.model_probability, 'pct'),
                 'Market chance':fmt(r.probability, 'pct'), 'Model prediction':'Not stored with this decision', 'Seen':fmt(r.observed_at, 'time'),
                 'Quote updated':fmt(r.last_update, 'time'), 'Explanation':r.explanation,
-                '_quote_at':r.last_update.isoformat(), '_link':link(r.link, self.settings), '_opportunity_id':r.id if r.status == 'priced' else None, '_current':bool(current), '_expires_at':expiry.isoformat()}
+                'Collection':'Manual refresh' if r.data_source=='mobile_manual' else 'Scheduled',
+                '_quote_at':r.last_update.isoformat(), '_link':link(r.link, self.settings), '_opportunity_id':r.id if r.status == 'priced' and r.data_source!='mobile_manual' else None, '_current':bool(current), '_expires_at':expiry.isoformat()}
             if r.sport in ('nba', 'nfl') and r.market.startswith('player_'):
                 row['_parlay'] = dict(book=r.book, sport=r.sport, event_id=r.event_id,
                     player_key=r.player_key, market=r.market, line=r.line, side=r.side, price=r.price)
@@ -312,11 +342,19 @@ class Panels:
     def longshots(self, now): return self.board(now, True)
 
     def predictions(self, now):
+        from .game_prices import rows as game_price_rows
         from sports_sniper import predictions
         from sports_sniper.predictions_format import games_table, props_table
         from sports_sniper.dashboard.queries import read_prices
         from .reader import connect
         prices = read_prices(self.engine, now-timedelta(hours=12), now, sport='nba', latest_groups=('player_key','market','book'))
+        from .manual_prices import latest as manual_latest
+        manual,seen = manual_latest(self.engine,now)
+        manual = [r for r in manual if r['sport']=='nba' and r['commence_time']>now]
+        if manual: prices=pd.concat([prices,pd.DataFrame(manual)],ignore_index=True)
+        if not prices.empty:
+            latest=pd.to_datetime(prices.event_id.map({event:at for (sport,event),at in seen.items() if sport=='nba'}),utc=True)
+            prices=prices[latest.isna() | (prices.observed_at>=latest)]
         game_parts, prop_parts, unavailable = [], [], []
         readers = [('NCAA games', predictions.ncaaf_games, (), game_parts),
             ('NBA games', predictions.nba_games, (), game_parts),
@@ -341,7 +379,9 @@ class Panels:
             row.update({'Over odds':fmt(p.over_price,'odds'), 'Under odds':fmt(p.under_price,'odds'),
                 'Model version':p.model})
         return dict(sections=[section('Games · spreads & totals', games_table(games), 'Saved model forecasts and market lines. A forecast lean is not an authorized bet.', kind='game_forecast'),
-            section('Player props', prop_rows, 'Model chance is for the over at the displayed line. Find current prices before choosing a side.', kind='prop_forecast')],
+            section('Player props', prop_rows, 'Model chance is for the over at the displayed line. Find current prices before choosing a side.', kind='prop_forecast'),
+            section('Latest refreshed game odds', game_price_rows(self.engine,self.settings,now),
+                'Manual refresh quotes. Forecasts above retain their original lines and timestamps. A saved price does not confirm availability in your account.')],
             notice=('Temporarily unavailable: '+', '.join(unavailable)+'. Refresh to retry; other available forecasts are shown.' if unavailable else None))
 
     def nfl_report(self, now):

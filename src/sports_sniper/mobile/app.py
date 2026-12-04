@@ -18,7 +18,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.middleware.gzip import GZipMiddleware
@@ -78,6 +78,10 @@ class ShortlistCheck(BaseModel):
     personally_checked_now: bool
 
 
+class OddsRefreshRequest(BaseModel):
+    sports: list[str] = Field(min_length=1, max_length=4)
+
+
 def create_app(settings=None, engine=None, config=None, *, worker=False):
     settings = settings or get_settings()
     engine = engine or db.make_engine(settings.database_url)
@@ -86,6 +90,8 @@ def create_app(settings=None, engine=None, config=None, *, worker=False):
     store.init(engine)
     from .panels import Panels, CATALOG, clean
     panels = Panels(engine, settings)
+    from .odds_refresh import Refreshes, SPORTS
+    refreshes = Refreshes(engine, settings, panels.invalidate_prices)
     health = {'enabled': worker, 'last_pass_at': None}
     login_attempts = defaultdict(deque)
 
@@ -99,11 +105,13 @@ def create_app(settings=None, engine=None, config=None, *, worker=False):
             panels.start_warming()
         yield
         stop.set()
+        refreshes.close()
         if thread:
             thread.join(timeout=20)
         panels.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.odds_refreshes = refreshes
     app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost', urlparse(config.origin).hostname, 'testserver'])
     origins = {config.origin, 'http://127.0.0.1:8518', 'http://localhost:8518'}
@@ -193,6 +201,18 @@ def create_app(settings=None, engine=None, config=None, *, worker=False):
         device_id(request)
         return list(CATALOG.values())
 
+    @app.get('/api/odds-refresh')
+    def odds_refresh_status(request: Request):
+        device_id(request)
+        return refreshes.status()
+
+    @app.post('/api/odds-refresh')
+    def odds_refresh_start(body: OddsRefreshRequest, request: Request):
+        identity = device_id(request)
+        if any(s not in SPORTS for s in body.sports):
+            raise HTTPException(422, 'Choose NBA, NFL, NCAA football or MLB')
+        return JSONResponse(refreshes.start(identity, list(dict.fromkeys(body.sports))), status_code=202)
+
     @app.get('/api/panels/{key}')
     def panel(key: str, request: Request, refresh: bool = False):
         device_id(request)
@@ -233,6 +253,11 @@ def create_app(settings=None, engine=None, config=None, *, worker=False):
             for leg in chosen:
                 seen = session.get(db.EventSeen, leg['event_id'])
                 if seen and (not leg.get('observed_at') or db.as_utc(seen.last_observed_at) > datetime.fromisoformat(leg['observed_at'])):
+                    raise HTTPException(409, 'Newer prices arrived. Refresh Parlay Lab to review your slip.')
+                manual = session.scalar(select(func.max(store.OddsSnapshot.observed_at)).where(
+                    store.OddsSnapshot.sport==leg['sport'],store.OddsSnapshot.event_id==leg['event_id'],
+                    store.OddsSnapshot.kind=='props',store.OddsSnapshot.observed_at<=now))
+                if manual and (not leg.get('observed_at') or db.as_utc(manual)>datetime.fromisoformat(leg['observed_at'])):
                     raise HTTPException(409, 'Newer prices arrived. Refresh Parlay Lab to review your slip.')
         return chosen
 

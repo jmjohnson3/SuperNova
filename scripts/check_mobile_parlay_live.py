@@ -35,6 +35,10 @@ def main():
             errors = []
             page.on('pageerror', lambda error:errors.append(str(error)))
             page.goto(config.origin, wait_until='domcontentloaded', timeout=60000)
+            page.locator('#odds-refresh-start').wait_for()
+            refresh_status=page.request.get(config.origin+'/api/odds-refresh')
+            assert refresh_status.status==200
+            assert set(refresh_status.json()['sports'])=={'nba','nfl','mlb','ncaaf'}
             assert page.request.get(config.origin+'/parlay.js').status == 200
             assert page.request.get(config.origin+'/parlay.css').status == 200
             page.get_by_role('button', name='More', exact=True).click()
@@ -71,6 +75,7 @@ def main():
                 read_only=True, seconds_to_parlay=elapsed, visible_picks=page.locator('.lab-leg').count(),
                 availability=availability, by_book=counts,
                 notifications_enabled=health['notifications_enabled'], page_errors=errors)
+            result['manual_refresh_control']=True  # Read-only: never press the paid refresh in live QA.
             (report/'result.json').write_text(json.dumps(result, indent=2)+'\n', encoding='utf-8')
             print(json.dumps(result), flush=True)
         finally:

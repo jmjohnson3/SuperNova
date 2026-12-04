@@ -64,6 +64,29 @@ class Check(Base):
     ledger_check_id: Mapped[int] = mapped_column(Integer)
 
 
+class OddsRefresh(Base):
+    __tablename__ = 'sniper_mobile_odds_refreshes'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(64))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default='running')
+    details: Mapped[str] = mapped_column(Text, default='{}')
+
+
+class OddsSnapshot(Base):
+    """Manual display quotes stay outside the frozen pipeline's raw/decision tables."""
+    __tablename__ = 'sniper_mobile_odds_snapshots'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    refresh_id: Mapped[int] = mapped_column(Integer, index=True)
+    sport: Mapped[str] = mapped_column(String(12))
+    event_id: Mapped[str] = mapped_column(String(80), index=True)
+    kind: Mapped[str] = mapped_column(String(12))
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    commence_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    payload: Mapped[str] = mapped_column(Text)
+
+
 DEFAULT_PREFS = dict(sports=['nba', 'nfl', 'ncaaf', 'mlb'], books=['fanduel', 'draftkings', 'espnbet'],
                      quiet_start='22:00', quiet_end='08:00', timezone='America/Denver', quiet_enabled=True)
 

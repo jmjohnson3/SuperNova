@@ -107,11 +107,9 @@ forecasts display a dash; NBA probabilities are priced at the selected threshold
 while NFL probability is displayed only when the saved forecast matches that line.
 Forecasts must match the player, sport, statistic, and upcoming game time.
 
-When no picks are available, the Lab distinguishes missing current prices from
-missing paired sportsbook/reference prices. It shows the latest saved props
-observation for upcoming games and offers **View predictions**. Expired quotes
-remain unavailable for adding to a slip. **Refresh** reloads saved data and does
-not spend credits or start a sportsbook scan.
+Parlay Lab keeps today's saved props visible even without paired reference prices.
+Expired quotes remain unavailable for adding to a slip. **Refresh view** reloads
+saved data for free; **Refresh odds** requests new provider prices.
 
 **Add to slip** builds a draft at one sportsbook. The slip stays in this browser
 tab across views and reloads, and clears when the device disconnects. On phones,
@@ -130,7 +128,7 @@ The calculator separates model and market estimates and requires an entered
 sportsbook price to show same-game EV. A missing model probability leaves the
 combined model estimate unavailable. Backtest and Model Comparison show the
 saved scheduled research reports; visiting them never runs model fitting or
-changes registrations. Admin controls for launching scans, rebuilding packets,
+changes registrations. Admin controls for rebuilding packets,
 and running custom historical simulations remain in the original dashboard.
 
 Verification commands for the new views:
@@ -206,6 +204,29 @@ service worker never caches API responses. Pairing is required to read saved dat
 Push subscription endpoints are restricted to known browser push services.
 
 ## Checks
+
+**Refresh odds** is available above every tab. Choose a sport or all sports for
+today (America/Denver). An authenticated, same-origin POST starts one background
+job: NBA/NFL/MLB configured player props plus spreads/totals, and NCAA game lines.
+The button shows progress, partial failures, confirmed credit usage and the
+configured per-refresh limit. The existing credit reserve is enforced. No paid
+request is sent without a provider quota balance; uncertain failures reserve
+their possible cost and are not retried automatically. A two-minute cooldown and
+cross-process locks prevent repeated taps/devices from duplicating collection.
+GETs, opening tabs, reconnecting and normal auto-refresh never request paid odds.
+
+Manual raw observations and job outcomes use additive `sniper_mobile_odds_*`
+tables. They never enter the frozen experiment's Scan/PriceRow/EventSeen tables,
+automatic paper bets, Discord alerts or account-check evidence. Price views merge
+these observations for display and check source timestamps; missing and stale
+prices cannot renew an earlier selection. Forecasts also show a separate latest
+game-odds section. Forecast-time lines, locked decisions and historical reports
+retain their original evidence. Completed collection invalidates price caches;
+the open view reloads while preserving Parlay Lab's filters and slip.
+
+`scripts/preview_mobile_refresh.py` exercises all 15 tabs with fake collection;
+`test_mobile_refresh.py` tests provider failures, credit guards, concurrency and
+preservation of the experiment tables against an HTTP fixture transport.
 
 Parlay Lab defaults to all saved player props for today's games (America/Denver),
 with FanDuel and DraftKings always present in its sportsbook selector. It includes

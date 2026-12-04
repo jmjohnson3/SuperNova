@@ -40,7 +40,9 @@ def price_rows(engine, now):
     query = select(*[ranked.c[c.name] for c in p.c], db.EventSeen.last_observed_at.label('_event_seen')).outerjoin(
         db.EventSeen, db.EventSeen.event_id==ranked.c.event_id).where(ranked.c._rank==1)
     with Session(engine) as session:
-        return [dict(row) for row in session.execute(query).mappings()]
+        rows = [dict(row) for row in session.execute(query).mappings()]
+    from .manual_prices import merge
+    return merge(engine,now,rows)
 
 
 def catalog(engine, settings, now):

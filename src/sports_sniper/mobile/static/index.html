@@ -7,7 +7,7 @@
   <meta name="description" content="Your private SuperNova paper opportunities and price checks.">
   <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/parlay.css"><link rel="stylesheet" href="/views.css">
-  <title>SuperNova · Research desk</title><script src="/app.js" defer></script><script src="/parlay.js" defer></script><script src="/views.js" defer></script><script src="/panels.js" defer></script><script src="/today.js" defer></script>
+  <title>SuperNova · Research desk</title><script src="/app.js" defer></script><script src="/parlay.js" defer></script><script src="/views.js" defer></script><script src="/panels.js" defer></script><script src="/today.js" defer></script><script src="/odds-refresh.js" defer></script>
 </head>
 <body>
   <header class="topbar"><a class="brand" href="/" aria-label="SuperNova home"><img src="/icon.svg" alt="" width="36" height="36">SuperNova<span>BETTING RESEARCH</span></a><span class="paper-pill">PAPER ONLY</span></header>
@@ -23,6 +23,11 @@
       <div class="intro"><span class="eyebrow">YOUR RESEARCH DESK</span><h1 id="page-title">Your next price check.</h1><p id="page-description">Saved picks. Exact prices. Evidence you can verify.</p></div>
       <div class="statusbar"><span id="scan-state">Reading saved scans…</span><div class="status-actions"><button id="open-today" class="text-button">Today</button><button id="refresh" class="text-button">Refresh</button></div></div>
       <div id="offline" class="notice" hidden>Connection lost. Displayed prices may be out of date. Reconnect before saving a check.</div>
+      <section class="odds-refresh" aria-label="Live odds refresh">
+        <div class="odds-refresh-controls"><label for="odds-refresh-sport">Refresh odds for<select id="odds-refresh-sport"><option value="">All sports today</option><option value="nba">NBA</option><option value="nfl">NFL</option><option value="ncaaf">NCAA football</option><option value="mlb">MLB</option></select></label><button id="odds-refresh-start" class="secondary" type="button" disabled>Refresh odds</button></div>
+        <p id="odds-refresh-status" class="muted small" role="status">Checking refresh status…</p>
+        <details><summary>What gets refreshed?</summary><p id="odds-refresh-scope" class="muted small">Today’s upcoming spreads, totals and configured player props. Uses Odds API credits. NCAA game lines only.</p><p class="muted small">New props appear in Parlay Lab and the price views. Game lines appear under Forecasts → Latest refreshed game odds. Locked picks, forecasts and historical reports keep their original timestamps. Reloading a view is free.</p></details>
+      </section>
       <div id="install" class="notice" hidden><strong>Make it your phone app.</strong> On iPhone, use Share → Add to Home Screen, then open that icon to enable notifications.</div>
       <section id="offers-panel">
         <div class="section-head"><div class="segmented" role="group" aria-label="Offer view"><button id="current-tab" class="selected">Current <span id="current-count">0</span></button><button id="recent-tab">Recent</button></div><span class="small muted">No wagers placed</span></div>

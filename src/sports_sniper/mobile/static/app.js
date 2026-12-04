@@ -90,6 +90,7 @@ async function start(){
   try{state.me=await api('/me');$('startup').hidden=true;$('connect').hidden=true;$('workspace').hidden=$('navigation').hidden=false;
     $('book-filter').replaceChildren(new Option('All sportsbooks',''));state.me.books.forEach(v=>$('book-filter').append(new Option(bookNames[v]||v,v)));
     renderSettings();await load();
+    document.dispatchEvent(new Event('session-started'));
     if('serviceWorker' in navigator)await navigator.serviceWorker.register('/sw.js');
   }catch(e){if(e.status===401)showLogin();else{$('startup').textContent='Could not reach your private server. Check Tailscale and reload this page.';message('Could not connect to the app. Check Tailscale and try again.');}}
 }
